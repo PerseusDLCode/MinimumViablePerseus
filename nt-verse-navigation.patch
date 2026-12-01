@@ -1,0 +1,277 @@
+diff --git a/src/mvp/site/app.py b/src/mvp/site/app.py
+index 245dabd..7254a5e 100644
+--- a/src/mvp/site/app.py
++++ b/src/mvp/site/app.py
+@@ -400,6 +400,14 @@ def create_app(
+             (c for c in work_index["chunks"] if c["cts_urn"] == urn),
+             None,
+         )
++        verse_links = {}
++        if chunk_entry is None and scheme is None and "." in chunk:
++            verse_links = chunks._load_chapter_verse_links(data_dir / "metadata.json")
++            chapter_urn = verse_links.get(urn)
++            chunk_entry = next(
++                (c for c in work_index["chunks"] if c["cts_urn"] == chapter_urn),
++                None,
++            )
+         if chunk_entry is None:
+             abort(404)
+ 
+@@ -407,7 +415,13 @@ def create_app(
+         if not chunk_file.exists():
+             abort(404)
+ 
+-        return chunks._parse_chunk(chunk_file)
++        chunk_obj, pub_info = chunks._parse_chunk(chunk_file)
++        if chunk_entry["cts_urn"] != urn:
++            verse = chunks._verse_from_chapter(chunk_obj, urn, verse_links)
++            if verse is None:
++                abort(404)
++            return verse, pub_info
++        return chunk_obj, pub_info
+ 
+     def _render_text_fragment(corpus, textgroup, work, version, chunk, scheme=None):
+         chunk_obj, _pub_info = _load_chunk(
+@@ -493,6 +507,21 @@ def create_app(
+             current_line,
+         )
+ 
++        chapter_urn = (
++            chunks._load_chapter_verse_links(version_dir / "metadata.json").get(urn)
++            if scheme is None and "." in chunk
++            else None
++        )
++        if chapter_urn:
++            scheme_links.append(
++                {
++                    "label": "Full Chapter",
++                    "url": _reading_view_url(
++                        corpus, textgroup, work, version, chapter_urn.rsplit(":", 1)[-1]
++                    ),
++                }
++            )
++
+         # e.g. urn:cts:greekLit:tlg0003.tlg001.perseus-grc2
+         base_urn = chunk_obj.base_urn
+         work_base_urn = base_urn.rsplit(".", 1)[0]  # drop version component
+@@ -524,6 +553,7 @@ def create_app(
+             base_urn,
+             scheme=scheme,
+             about_urn=chunk_obj.about_urn,
++            verse_view=chapter_urn is not None,
+         )
+         # Experimental siblings sort below curated ones (stable, so each
+         # group keeps the catalog's own order).
+diff --git a/src/mvp/site/build.py b/src/mvp/site/build.py
+index 9760262..32521a9 100644
+--- a/src/mvp/site/build.py
++++ b/src/mvp/site/build.py
+@@ -11,6 +11,7 @@ from typing import Any
+ 
+ from mvp.site import config
+ from mvp.site.app import create_app
++from mvp.site.chunks import _load_chapter_verse_links
+ from mvp.site.manifest import _build_corpus_manifest, _merge_manifests
+ from mvp.site.proto_pages import _is_cts_urn
+ 
+@@ -250,6 +251,10 @@ def build():
+                 chunks = json.load(f).get("chunks")
+             for chunk in chunks:
+                 yield f"/{chunk.get('cts_urn')}/"
++            chunk_urns = {chunk["cts_urn"] for chunk in chunks}
++            for verse_urn, chapter_urn in _load_chapter_verse_links(metadata_path).items():
++                if verse_urn not in chunk_urns and chapter_urn in chunk_urns:
++                    yield f"/{verse_urn}/"
+ 
+     @freezer.register_generator
+     def reading_view_scheme():
+diff --git a/src/mvp/site/chunks.py b/src/mvp/site/chunks.py
+index f97386d..a82f347 100644
+--- a/src/mvp/site/chunks.py
++++ b/src/mvp/site/chunks.py
+@@ -11,7 +11,7 @@ import re
+ from bisect import bisect_left
+ from collections.abc import Iterator
+ from contextlib import suppress
+-from dataclasses import dataclass
++from dataclasses import dataclass, replace
+ from functools import cache, lru_cache
+ from pathlib import Path
+ from typing import Any
+@@ -37,6 +37,50 @@ class _Chunk:
+     about_urn: str | None = None
+ 
+ 
++def _chapter_verse_links(entries: list[dict]) -> dict[str, str]:
++    """Map unpaginated verses to their default chapter page."""
++    links = {}
++    for entry in entries:
++        children = entry.get("subpassages", [])
++        if entry.get("subtype") == "chapter" and entry.get("scheme") == "":
++            for verse in children:
++                if verse.get("subtype") == "verse" and verse.get("scheme") is None:
++                    links[verse["urn"]] = entry["urn"]
++        links.update(_chapter_verse_links(children))
++    return links
++
++
++@cache
++def _load_chapter_verse_links(metadata_path: Path) -> dict[str, str]:
++    if not metadata_path.exists():
++        return {}
++    with metadata_path.open(encoding="utf-8") as f:
++        return _chapter_verse_links(json.load(f).get("toc", []))
++
++
++def _verse_from_chapter(
++    chapter: _Chunk, verse_urn: str, verse_links: dict[str, str]
++) -> _Chunk | None:
++    for wrapper in chapter.elements:
++        for element in wrapper.get("children", []):
++            if element.get("subtype") != "chapter":
++                continue
++            for verse in element.get("children", []):
++                if verse.get("subtype") == "verse" and verse.get("urn") == verse_urn:
++                    passages = list(verse_links)
++                    index = passages.index(verse_urn)
++                    return replace(
++                        chapter,
++                        cts_urn=verse_urn,
++                        prev_urn=passages[index - 1] if index else None,
++                        next_urn=passages[index + 1]
++                        if index + 1 < len(passages)
++                        else None,
++                        elements=[verse],
++                    )
++    return None
++
++
+ def _format_editors(editors: list[dict]) -> str:
+     """Return a display string for a document's editors/translators.
+ 
+diff --git a/src/mvp/site/siblings.py b/src/mvp/site/siblings.py
+index 50e0a13..d3c5fd7 100644
+--- a/src/mvp/site/siblings.py
++++ b/src/mvp/site/siblings.py
+@@ -8,6 +8,7 @@ from mvp.site import config
+ from mvp.site.chunks import (
+     _chunk_start_line,
+     _find_nearest_chunk,
++    _load_chapter_verse_links,
+     _load_index_chunks,
+     _work_urn_of,
+ )
+@@ -134,6 +135,7 @@ def _build_sibling_data(
+     base_urn: str,
+     scheme: str | None = None,
+     about_urn: str | None = None,
++    verse_view: bool = False,
+ ) -> dict:
+     """Build sibling edition/translation chunk data using catalog + citation value.
+ 
+@@ -230,6 +232,33 @@ def _build_sibling_data(
+         if not sib_chunks:
+             return sib, None, None
+ 
++        if verse_view:
++            requested = f"{sib.urn}:{chunk}"
++            chapter = _load_chapter_verse_links(data_dir / "metadata.json").get(
++                requested
++            )
++            if not any(
++                entry["cts_urn"] in (requested, chapter)
++                and (data_dir / entry["file"]).exists()
++                for entry in sib_chunks
++            ):
++                return None
++            aligned = _SiblingPassage(
++                cts_urn=requested,
++                fragment_urls=[
++                    _text_fragment_url(
++                        sib_corpus, sib_textgroup, sib_work, sib_id, chunk, sib_scheme
++                    )
++                ],
++            )
++            return (
++                sib,
++                aligned,
++                _focus_url(
++                    sib_corpus, sib_textgroup, sib_work, sib_id, sib_scheme, aligned
++                ),
++            )
++
+         # Fallback "focus" target when no corresponding passage can be
+         # shown: the sibling's own first page, so the reader can still
+         # jump into that version.
+diff --git a/src/mvp/site/templates/text_elements/div.html.jinja b/src/mvp/site/templates/text_elements/div.html.jinja
+index c39253f..75c7a74 100644
+--- a/src/mvp/site/templates/text_elements/div.html.jinja
++++ b/src/mvp/site/templates/text_elements/div.html.jinja
+@@ -9,7 +9,8 @@
+         </div>
+     </div>
+ {% endif %}
++{% set is_verse = text_container.subtype == "verse" and text_container.n %}
+ <div class="tei-div mb-4" data-urn="{{ cts_urn }}" role="presentation">
+-    {%- set section_n = ("<span class=\"no-morph-link select-none text-base-content/50\">[" ~ text_container.n ~ "] </span>") | safe if (text_container.type == "section" or text_container.subtype == "section") and text_container.n else None -%}
++    {%- set section_n = ("<span class=\"no-morph-link select-none text-base-content/50\">[" ~ text_container.n ~ "] </span>") | safe if (text_container.type == "section" or text_container.subtype == "section" or is_verse) and text_container.n else None -%}
+     {{- render_children(text_container, leading_prefix=section_n) -}}
+ </div>
+diff --git a/src/mvp/site/toc.py b/src/mvp/site/toc.py
+index 5d45ac0..ac208b1 100644
+--- a/src/mvp/site/toc.py
++++ b/src/mvp/site/toc.py
+@@ -3,7 +3,12 @@
+ import json
+ from pathlib import Path
+ 
+-from mvp.site.chunks import _find_chunk_for_line, _load_chunk_unit, _load_index_chunks
++from mvp.site.chunks import (
++    _chapter_verse_links,
++    _find_chunk_for_line,
++    _load_chunk_unit,
++    _load_index_chunks,
++)
+ from mvp.site.siblings import _reading_view_url
+ 
+ 
+@@ -14,6 +19,7 @@ def _annotate_toc(
+     work: str,
+     version: str,
+     scheme: str | None = None,
++    verse_urns: set[str] | None = None,
+ ) -> list[dict]:
+     """Recursively add endpoint/route_kwargs to routable TOC entries.
+ 
+@@ -36,11 +42,19 @@ def _annotate_toc(
+     for entry in entries:
+         if entry.get("subpassages"):
+             _annotate_toc(
+-                entry["subpassages"], corpus, textgroup, work, version, scheme
++                entry["subpassages"],
++                corpus,
++                textgroup,
++                work,
++                version,
++                scheme,
++                verse_urns,
+             )
+ 
+         has_own_scheme = "scheme" in entry
+-        if has_own_scheme:
++        if verse_urns and entry["urn"] in verse_urns:
++            target_scheme = ""
++        elif has_own_scheme:
+             target_scheme = entry["scheme"]
+             if target_scheme is None:
+                 continue
+@@ -82,7 +96,8 @@ def _toc_from_metadata(
+     with open(metadata_path, encoding="utf-8") as f:
+         toc_entries = json.load(f).get("toc", [])
+ 
+-    _annotate_toc(toc_entries, corpus, textgroup, work, version, scheme)
++    verse_urns = set(_chapter_verse_links(toc_entries)) if scheme is None else None
++    _annotate_toc(toc_entries, corpus, textgroup, work, version, scheme, verse_urns)
+     return {"table_of_contents": toc_entries}
+ 
+ 
