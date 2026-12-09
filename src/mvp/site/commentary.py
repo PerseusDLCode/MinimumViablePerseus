@@ -8,6 +8,7 @@ from lxml import etree
 from perseus_cts.commentary import CommentaryLookup
 from perseus_cts.models.cts_catalog import CTSCatalog
 
+from mvp.cts_urn import passage_of
 from mvp.site import config
 from mvp.site.chunks import _load_index_chunks
 from mvp.site.siblings import _reading_view_url
@@ -67,11 +68,11 @@ def _commentary_focus_url(
             if not chunk_file.exists():
                 continue
             if needle in chunk_file.read_text(encoding="utf-8"):
-                citation = chunk["cts_urn"].rsplit(":", 1)[-1]
+                citation = passage_of(chunk["cts_urn"])
                 return _reading_view_url(corpus, textgroup, work, version, citation)
 
     if len(chunks) == 1:
-        citation = chunks[0]["cts_urn"].rsplit(":", 1)[-1]
+        citation = passage_of(chunks[0]["cts_urn"])
         return _reading_view_url(corpus, textgroup, work, version, citation)
 
     return None

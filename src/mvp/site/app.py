@@ -12,7 +12,9 @@ from flask import (
 )
 from perseus_cts.commentary import links_for_passage
 from perseus_cts.models import CTSCatalog
+from werkzeug.routing import BaseConverter
 
+from mvp.cts_urn import passage_of
 from mvp.site import chunks, config
 from mvp.site.abbreviations import (
     _build_abbreviation_page_entries,
@@ -46,6 +48,17 @@ from mvp.site.siblings import _build_sibling_data, _reading_view_url
 from mvp.site.toc import _scheme_toggle_links, _toc_from_metadata
 
 
+class NoColonConverter(BaseConverter):
+    """A URL segment without "/" or ":", for a version id or scheme slug.
+
+    Neither contains a colon, but a passage can ("2:35", from a
+    citeStructure with delim=":"). Werkzeug's string converter is greedy and
+    allows colons, so "/card:2:35/" would match as scheme "card:2", chunk
+    "35". Excluding ":" here makes the passage start at the first colon."""
+
+    regex = r"[^/:]+"
+
+
 def create_app(
     test_config=None,
     collections_override: list[dict] | None = None,
@@ -72,6 +85,7 @@ def create_app(
         instance_relative_config=True,
         root_path=None,
     )
+    app.url_map.converters["nocolon"] = NoColonConverter
 
     app.config.from_mapping(SECRET_KEY=os.getenv("FLASK_APP_SECRET_KEY", "dev"))
 
@@ -91,6 +105,9 @@ def create_app(
     app.catalog = catalog  # ty: ignore[unresolved-attribute]
     experimental = _experimental_version_ids(config.CORPORA_DIR, catalog)
     app.experimental = experimental  # ty: ignore[unresolved-attribute]
+
+    # A CTS URN's passage, colons included (see mvp.cts_urn).
+    app.add_template_filter(passage_of, "passage")
 
     @app.template_global()
     def is_experimental(urn: str) -> bool:
@@ -277,7 +294,7 @@ def create_app(
             )
 
     @app.get(
-        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<string:version>"
+        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<nocolon:version>"
         "/chunks.json"
     )
     def get_chunk_index(corpus, textgroup, work, version):
@@ -300,7 +317,7 @@ def create_app(
             abort(404)
         with open(index_file, encoding="utf-8") as f:
             chunks = json.load(f).get("chunks") or []
-        passages = [c["cts_urn"].rsplit(":", 1)[-1] for c in chunks]
+        passages = [passage_of(c["cts_urn"]) for c in chunks]
         return passages, 200, {"Content-Type": "application/json"}
 
     def _redirect_to_first_chunk(corpus, textgroup, work, version, scheme, index_file):
@@ -314,7 +331,7 @@ def create_app(
         if not chunk_list:
             abort(404)
 
-        passage = chunk_list[0]["cts_urn"].rsplit(":", 1)[-1]
+        passage = passage_of(chunk_list[0]["cts_urn"])
 
         route_kwargs = {
             "corpus": corpus,
@@ -329,7 +346,7 @@ def create_app(
             url_for("reading_view_scheme" if scheme else "reading_view", **route_kwargs)
         )
 
-    @app.get("/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<string:version>/")
+    @app.get("/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<nocolon:version>/")
     def get_first_chunk(corpus, textgroup, work, version):
         index_file = (
             config.PROTO_DIR / corpus / textgroup / work / version / "index.json"
@@ -339,8 +356,8 @@ def create_app(
         )
 
     @app.get(
-        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<string:version>"
-        "/<string:scheme>/"
+        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<nocolon:version>"
+        "/<nocolon:scheme>/"
     )
     def get_first_scheme_chunk(corpus, textgroup, work, version, scheme):
         index_file = (
@@ -371,14 +388,14 @@ def create_app(
         )
 
     @app.get(
-        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<string:version>/_toc/"
+        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<nocolon:version>/_toc/"
     )
     def get_nav_fragment(corpus, textgroup, work, version):
         return _render_nav_fragment(corpus, textgroup, work, version)
 
     @app.get(
-        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<string:version>"
-        "/<string:scheme>/_toc/"
+        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<nocolon:version>"
+        "/<nocolon:scheme>/_toc/"
     )
     def get_nav_fragment_scheme(corpus, textgroup, work, version, scheme):
         return _render_nav_fragment(corpus, textgroup, work, version, scheme=scheme)
@@ -423,15 +440,15 @@ def create_app(
     # show this chunk as a sibling edition/translation of another version's
     # passage (see siblings._SiblingPassage) instead of inlining it there.
     @app.get(
-        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<string:version>"
+        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<nocolon:version>"
         ":<path:chunk>/_text/"
     )
     def get_text_fragment(corpus, textgroup, work, version, chunk):
         return _render_text_fragment(corpus, textgroup, work, version, chunk)
 
     @app.get(
-        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<string:version>"
-        "/<string:scheme>:<path:chunk>/_text/"
+        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<nocolon:version>"
+        "/<nocolon:scheme>:<path:chunk>/_text/"
     )
     def get_text_fragment_scheme(corpus, textgroup, work, version, scheme, chunk):
         return _render_text_fragment(
@@ -463,7 +480,7 @@ def create_app(
                 textgroup,
                 work,
                 version,
-                chunk_obj.prev_urn.rsplit(":", 1)[-1],
+                passage_of(chunk_obj.prev_urn),
                 scheme,
             )
             if chunk_obj.prev_urn
@@ -475,7 +492,7 @@ def create_app(
                 textgroup,
                 work,
                 version,
-                chunk_obj.next_urn.rsplit(":", 1)[-1],
+                passage_of(chunk_obj.next_urn),
                 scheme,
             )
             if chunk_obj.next_urn
@@ -569,15 +586,15 @@ def create_app(
         )
 
     @app.get(
-        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<string:version>"
+        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<nocolon:version>"
         ":<path:chunk>/"
     )
     def reading_view(corpus, textgroup, work, version, chunk):
         return _render_reading_view(corpus, textgroup, work, version, chunk)
 
     @app.get(
-        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<string:version>"
-        "/<string:scheme>:<path:chunk>/"
+        "/urn:cts:<path:corpus>:<path:textgroup>.<path:work>.<nocolon:version>"
+        "/<nocolon:scheme>:<path:chunk>/"
     )
     def reading_view_scheme(corpus, textgroup, work, version, scheme, chunk):
         return _render_reading_view(

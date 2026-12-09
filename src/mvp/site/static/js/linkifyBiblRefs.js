@@ -22,7 +22,8 @@ function linkifyBiblRefs(preferredLang, root) {
                 if (parts.length < 5) return;
 
                 const workUrn = parts.slice(0, 4).join(':');
-                const passage = parts[4].split('.').slice(0).join('.');
+                // The passage may hold colons of its own (e.g. chapter:verse).
+                const passage = parts.slice(4).join(':');
                 const versions = index[workUrn];
                 if (!versions || !versions.length) return;
 

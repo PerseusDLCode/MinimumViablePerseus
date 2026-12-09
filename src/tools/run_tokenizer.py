@@ -48,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "python"))
 from kodon_py.tei_parser import TEIParser, TEIParserError
 from lxml import etree
 
+from mvp.cts_urn import version_urn_of
 from mvp.site import config
 from mvp.site_map import token_sidecar_name
 
@@ -71,7 +72,7 @@ def _primary_text(chunk_file: Path) -> tuple[str, str]:
     """Return (cts_urn, primary_text) for a compiled chunk XML file."""
     root = etree.parse(chunk_file).getroot()
     cts_urn = root.get("cts_urn", "")
-    base_urn = root.get("base_urn", "") or cts_urn.rsplit(":", 1)[0]
+    base_urn = root.get("base_urn", "") or version_urn_of(cts_urn)
     chunk_unit = root.get("unit", "")
 
     content_el = root.find("elements")

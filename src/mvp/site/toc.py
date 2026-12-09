@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from mvp.cts_urn import passage_of
 from mvp.site.chunks import _find_chunk_for_line, _load_chunk_unit, _load_index_chunks
 from mvp.site.siblings import _reading_view_url
 
@@ -54,7 +55,7 @@ def _annotate_toc(
             "textgroup": textgroup,
             "work": work,
             "version": version,
-            "chunk": entry["urn"].rsplit(":", 1)[-1],
+            "chunk": passage_of(entry["urn"]),
         }
         if target_scheme:
             route_kwargs["scheme"] = target_scheme
@@ -120,7 +121,7 @@ def _scheme_toggle_links(
         if not chunks:
             continue
         target = _find_chunk_for_line(chunks, current_line) or chunks[0]
-        passage = target["cts_urn"].rsplit(":", 1)[-1]
+        passage = passage_of(target["cts_urn"])
         chunk_unit = _load_chunk_unit(data_dir / "metadata.json") or scheme or "scene"
         label = f"By {chunk_unit.capitalize()}"
         url = _reading_view_url(corpus, textgroup, work, version, passage, scheme)

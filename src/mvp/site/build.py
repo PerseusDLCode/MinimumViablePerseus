@@ -9,6 +9,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+from mvp.cts_urn import passage_of
 from mvp.site import config
 from mvp.site.app import create_app
 from mvp.site.manifest import _build_corpus_manifest, _merge_manifests
@@ -22,11 +23,27 @@ from mvp.site.proto_pages import _is_cts_urn
 # set, so each one simply inherits its own copy already in memory.
 _ACTIVE_FREEZER = None
 
+# How many 404 URLs the end-of-build report lists before summarizing.
+_NOT_FOUND_REPORT_LIMIT = 50
 
-def _freeze_one(url_and_last_modified: tuple[str, Any]) -> Path:
-    """Render and write one frozen page. Runs in a worker process."""
+
+def _freeze_one(url_and_last_modified: tuple[str, Any]) -> tuple[str, Path | None]:
+    """Render and write one frozen page. Runs in a worker process.
+
+    Returns ``(url, path)``, or ``(url, None)`` when the app answers 404.
+    FREEZER_IGNORE_404_NOT_FOUND is off, so Frozen-Flask raises on a 404
+    before writing anything. With it on, Frozen-Flask would write Flask's
+    404 page to disk, and the static server would then send that page with
+    a 200 status. Skipping it here means a broken link gets a real 404,
+    and one broken link doesn't fail the whole build."""
     url, last_modified = url_and_last_modified
-    return _ACTIVE_FREEZER._build_one(url, last_modified)  # ty: ignore[unresolved-attribute]
+    try:
+        return url, _ACTIVE_FREEZER._build_one(url, last_modified)  # ty: ignore[unresolved-attribute]
+    except ValueError as e:
+        # Frozen-Flask's message: "Unexpected status '404 NOT FOUND' on URL ..."
+        if "'404 " not in str(e):
+            raise
+        return url, None
 
 
 def _parse_build_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -119,7 +136,8 @@ def build():
         FREEZER_BASE_URL=os.getenv("FREEZER_BASE_URL", ""),
         FREEZER_DEFAULT_MIMETYPE="text/html",
         FREEZER_DESTINATION=FREEZER_DESTINATION,
-        FREEZER_IGNORE_404_NOT_FOUND=True,
+        # See _freeze_one, which skips 404s instead of writing them.
+        FREEZER_IGNORE_404_NOT_FOUND=False,
         FREEZER_REMOVE_EXTRA_FILES=True,
     )
 
@@ -266,7 +284,7 @@ def build():
             with (metadata_path.parent / "index.json").open(encoding="utf-8") as f:
                 chunks = json.load(f).get("chunks")
             for chunk in chunks:
-                passage = chunk["cts_urn"].rsplit(":", 1)[-1]
+                passage = passage_of(chunk["cts_urn"])
                 yield (
                     f"/urn:cts:{corpus}:{textgroup}.{work}.{version}"
                     f"/{scheme}:{passage}/"
@@ -321,14 +339,27 @@ def build():
 
     total = len(work)
     built_paths: set[Path] = set()
+    not_found: list[str] = []
     _ACTIVE_FREEZER = freezer
     ctx = multiprocessing.get_context("fork")
     with ctx.Pool(config.BUILD_WORKERS) as pool:
-        for i, path in enumerate(pool.imap_unordered(_freeze_one, work), 1):
-            built_paths.add(path)
+        for i, (url, path) in enumerate(pool.imap_unordered(_freeze_one, work), 1):
+            if path is None:
+                not_found.append(url)
+            else:
+                built_paths.add(path)
             if i % 500 == 0 or i == total:
                 print(f"  froze {i}/{total} pages")
     _ACTIVE_FREEZER = None
+
+    if not_found:
+        # Each one is a link some page generates to a page that doesn't
+        # exist, e.g. a chunk id built wrongly from its URN.
+        print(f"  {len(not_found)} linked URL(s) returned 404 and were not frozen:")
+        for url in sorted(not_found)[:_NOT_FOUND_REPORT_LIMIT]:
+            print(f"    {url}")
+        if len(not_found) > _NOT_FOUND_REPORT_LIMIT:
+            print(f"    ... and {len(not_found) - _NOT_FOUND_REPORT_LIMIT} more")
 
     freezer._check_endpoints(seen_endpoints)
     if app.config["FREEZER_REMOVE_EXTRA_FILES"]:

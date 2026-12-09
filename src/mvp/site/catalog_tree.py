@@ -11,6 +11,7 @@ from pathlib import Path
 
 from perseus_cts.models import Corpus, CTSCatalog
 
+from mvp.cts_urn import passage_of
 from mvp.site import config
 from mvp.site.chunks import _format_editors
 
@@ -126,7 +127,7 @@ def _version_entry(
         document = json.load(f).get("document", {})
 
     language = document.get("language", "")
-    first_passage = chunks[0]["cts_urn"].rsplit(":", 1)[-1]
+    first_passage = passage_of(chunks[0]["cts_urn"])
     work_urn = f"urn:cts:{corpus}:{textgroup_dir.name}.{work_dir.name}"
     version_urn = f"{work_urn}.{version_dir.name}"
     cts_version = catalog.version_for(version_urn)

@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+from mvp.cts_urn import passage_of, version_urn_of
 from mvp.site.chunks import (
     _Chunk,
     _chunk_citation_range,
@@ -23,7 +24,6 @@ from mvp.site.chunks import (
     _find_nearest_chunk,
     _work_urn_of,
 )
-
 
 # ---------------------------------------------------------------------------
 # _chunk_start_line
@@ -60,8 +60,8 @@ class TestChunkStartLine:
 
     def test_book_rollover_sorts_correctly(self):
         """ "2.1" must sort after "1.93", unlike naive whole-string parsing."""
-        end_of_book_one = _chunk_start_line("urn:...:1.93")
-        start_of_book_two = _chunk_start_line("urn:...:2.1")
+        end_of_book_one = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:1.93")
+        start_of_book_two = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:2.1")
         assert end_of_book_one < start_of_book_two
 
 
@@ -100,7 +100,7 @@ def _card_chunk(cts_urn: str, elements: list[dict]) -> _Chunk:
         prev_urn=None,
         next_urn=None,
         title="",
-        base_urn=cts_urn.rsplit(":", 1)[0],
+        base_urn=version_urn_of(cts_urn),
         language="grc",
         elements=elements,
     )
@@ -261,7 +261,7 @@ class TestChunkCorrespRange:
 
 
 def _chunk(urn: str) -> dict:
-    return {"cts_urn": urn, "file": f"{urn.rsplit(':', 1)[-1]}.html"}
+    return {"cts_urn": urn, "file": f"{passage_of(urn)}.html"}
 
 
 class TestFindChunkForLine:
@@ -282,38 +282,38 @@ class TestFindChunkForLine:
     def test_card_number_lands_in_containing_scene(self):
         """The bug this guards against: a card-94 citation must resolve to
         the scene chunk starting at line 94, not one far downstream."""
-        target = _chunk_start_line("urn:...:94")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:94")
         result = _find_chunk_for_line(self.SCENE_CHUNKS, target)
         assert result["cts_urn"].endswith(":94-140")
 
     def test_line_mid_scene_lands_in_containing_scene(self):
-        target = _chunk_start_line("urn:...:200")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:200")
         result = _find_chunk_for_line(self.SCENE_CHUNKS, target)
         assert result["cts_urn"].endswith(":141-495")
 
     def test_exact_start_line_match(self):
-        target = _chunk_start_line("urn:...:497")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:497")
         result = _find_chunk_for_line(self.SCENE_CHUNKS, target)
         assert result["cts_urn"].endswith(":497-530")
 
     def test_line_before_first_chunk_returns_none(self):
-        target = _chunk_start_line("urn:...:0")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:0")
         assert _find_chunk_for_line(self.SCENE_CHUNKS, target) is None
 
     def test_card_level_chunks_match_by_exact_line(self):
         """Card chunks are dense (one line per chunk), so the nearest
         at-or-before match should be exact when the line itself is a chunk."""
-        target = _chunk_start_line("urn:...:94")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:94")
         result = _find_chunk_for_line(self.CARD_CHUNKS, target)
         assert result["cts_urn"].endswith(":94")
 
     def test_card_level_chunk_between_cards_falls_back(self):
-        target = _chunk_start_line("urn:...:92")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:92")
         result = _find_chunk_for_line(self.CARD_CHUNKS, target)
         assert result["cts_urn"].endswith(":90")
 
     def test_empty_chunk_list_returns_none(self):
-        assert _find_chunk_for_line([], _chunk_start_line("urn:...:1")) is None
+        assert _find_chunk_for_line([], _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:1")) is None
 
 
 # ---------------------------------------------------------------------------
@@ -335,32 +335,32 @@ class TestFindNearestChunk:
 
     def test_target_closer_to_following_chunk(self):
         """93 is 3 lines after the 90-card but only 1 before the 94-card."""
-        target = _chunk_start_line("urn:...:93")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:93")
         result = _find_nearest_chunk(self.CARD_CHUNKS, target)
         assert result["cts_urn"].endswith(":94")
 
     def test_target_closer_to_preceding_chunk(self):
-        target = _chunk_start_line("urn:...:91")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:91")
         result = _find_nearest_chunk(self.CARD_CHUNKS, target)
         assert result["cts_urn"].endswith(":90")
 
     def test_tie_prefers_earlier_chunk(self):
-        target = _chunk_start_line("urn:...:92")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:92")
         result = _find_nearest_chunk(self.CARD_CHUNKS, target)
         assert result["cts_urn"].endswith(":90")
 
     def test_target_before_first_chunk_lands_on_first(self):
-        target = _chunk_start_line("urn:...:0")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:0")
         result = _find_nearest_chunk(self.SCENE_CHUNKS, target)
         assert result["cts_urn"].endswith(":1-93")
 
     def test_target_after_last_chunk_lands_on_last(self):
-        target = _chunk_start_line("urn:...:9999")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:9999")
         result = _find_nearest_chunk(self.SCENE_CHUNKS, target)
         assert result["cts_urn"].endswith(":497-530")
 
     def test_empty_chunk_list_returns_none(self):
-        assert _find_nearest_chunk([], _chunk_start_line("urn:...:1")) is None
+        assert _find_nearest_chunk([], _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:1")) is None
 
     # Book.chapter.section works (e.g. Thucydides) mix chunk granularities
     # across sibling versions: some are chunked per-chapter ("1.50"), others
@@ -371,7 +371,7 @@ class TestFindNearestChunk:
     ]
 
     def test_mid_chapter_section_aligns_to_containing_chapter(self):
-        target = _chunk_start_line("urn:...:1.50.3")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:1.50.3")
         result = _find_nearest_chunk(self.CHAPTER_CHUNKS, target)
         assert result["cts_urn"].endswith(":1.50")
 
@@ -380,7 +380,7 @@ class TestFindNearestChunk:
         chapter: the book/chapter components dominate distance (see
         _chunk_distance), so within-chapter section offset never outweighs
         a chapter-level difference."""
-        target = _chunk_start_line("urn:...:1.50.9")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:1.50.9")
         result = _find_nearest_chunk(self.CHAPTER_CHUNKS, target)
         assert result["cts_urn"].endswith(":1.50")
 
@@ -392,7 +392,7 @@ class TestFindNearestChunk:
             _chunk(f"urn:cts:greekLit:tlg0003.tlg001.perseus-grc2:1.50.{n}")
             for n in (1, 2, 3)
         ] + [_chunk("urn:cts:greekLit:tlg0003.tlg001.perseus-grc2:1.51.1")]
-        target = _chunk_start_line("urn:...:1.50")
+        target = _chunk_start_line("urn:cts:greekLit:tlg0011.tlg001.perseus-grc2:1.50")
         result = _find_nearest_chunk(section_chunks, target)
         assert result["cts_urn"].endswith(":1.50.1")
 

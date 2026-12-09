@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from perseus_cts.models import CTSCatalog, CTSVersion
 
+from mvp.cts_urn import passage_of
 from mvp.site import config
 from mvp.site.chunks import (
     _chunk_start_line,
@@ -195,7 +196,7 @@ def _build_sibling_data(
         # wrong-bounded chunk. Route through the same scheme the chunk was
         # actually read under, matching how NavigationItem.html.jinja and
         # _redirect_to_first_chunk build reading-view links.
-        passage = sib_chunk.cts_urn.rsplit(":", 1)[-1]
+        passage = passage_of(sib_chunk.cts_urn)
         return _reading_view_url(
             sib_corpus, sib_textgroup, sib_work, sib_id, passage, sib_scheme
         )
@@ -238,7 +239,7 @@ def _build_sibling_data(
             sib_textgroup,
             sib_work,
             sib_id,
-            sib_chunks[0]["cts_urn"].rsplit(":", 1)[-1],
+            passage_of(sib_chunks[0]["cts_urn"]),
             sib_scheme,
         )
 
@@ -283,7 +284,7 @@ def _build_sibling_data(
                     sib_textgroup,
                     sib_work,
                     sib_id,
-                    entry["cts_urn"].rsplit(":", 1)[-1],
+                    passage_of(entry["cts_urn"]),
                     sib_scheme,
                 )
                 for entry in present

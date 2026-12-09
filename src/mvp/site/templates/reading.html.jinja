@@ -8,7 +8,7 @@
     {% if pub_info.editors %}
         {{ pub_info.editors }},
     {% endif %}
-    {{ chunk.cts_urn.rsplit(':', 1)[-1] }}
+    {{ chunk.cts_urn|passage }}
 {% endblock %}
 {% block header %}
     <header class="p-4">
@@ -20,7 +20,7 @@
             <div>
                 <h1 class="text-xl font-bold">
                     {{ pub_info.author }} <em>{{ work_title }}</em>
-                    <span class="text-base font-normal">{{ chunk.cts_urn.rsplit(':', 1)[-1] }}</span>
+                    <span class="text-base font-normal">{{ chunk.cts_urn|passage }}</span>
                 </h1>
                 {% if pub_info.editors %}
                     <h2 class="text-lg font-bold">{{ pub_info.editors }}</h2>
@@ -178,7 +178,7 @@
                                         {{ sib.label }}
                                         {% if is_experimental(sib.urn) %}{{ experimental_badge() }}{% endif %}
                                         {% if curated_source(sib.urn) %}{{ curated_badge(curated_source(sib.urn)) }}{% endif %}
-                                        ({{ sib.description }}) {% if sib_chunk %} — {{ sib_chunk.cts_urn.rsplit(":", 1)|last }}{% endif %}
+                                        ({{ sib.description }}) {% if sib_chunk %} — {{ sib_chunk.cts_urn|passage }}{% endif %}
                                         {% if focus_url %}<a href="{{ focus_url }}" class="link">focus</a>{% endif %}
                                     </summary>
                                     {% if sib_chunk %}
@@ -205,7 +205,7 @@
                                         {{ sib.label }}
                                         {% if is_experimental(sib.urn) %}{{ experimental_badge() }}{% endif %}
                                         {% if curated_source(sib.urn) %}{{ curated_badge(curated_source(sib.urn)) }}{% endif %}
-                                        ({{ sib.description }}) {% if sib_chunk %} — {{ sib_chunk.cts_urn.rsplit(":", 1)|last }}{% endif %}
+                                        ({{ sib.description }}) {% if sib_chunk %} — {{ sib_chunk.cts_urn|passage }}{% endif %}
                                         {% if focus_url %}<a href="{{ focus_url }}" class="link">focus</a>{% endif %}
                                     </summary>
                                     {% if sib_chunk %}

@@ -25,6 +25,8 @@ import markdown
 import yaml
 from perseus_cts.commentary import ranges_overlap
 
+from mvp.cts_urn import split_passage
+
 _FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n?", re.DOTALL)
 _ENTRY_SPLIT_RE = re.compile(r"\n-{3,}\n")
 _HEADING_RE = re.compile(r"^#+\s+(.*)$")
@@ -153,7 +155,7 @@ def _parse_entries(
         if not anchor_match:
             continue
 
-        work_urn, _, citation = anchor_match.group(1).rpartition(":")
+        work_urn, citation = split_passage(anchor_match.group(1))
         if not work_urn:
             continue
 

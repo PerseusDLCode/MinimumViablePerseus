@@ -21,6 +21,13 @@ from citation_resolution.tei_cts_linker import Gazetteer, TEILinker
 from kodon_py.tei_parser import TEIParser, TEIParserError
 from lxml import etree
 
+from mvp.cts_urn import (
+    PASSAGE_DELIMITERS,
+    passage_components,
+    passage_of,
+    split_passage,
+    version_urn_of,
+)
 from mvp.site import config
 from mvp.site_map import token_sidecar_name
 
@@ -247,7 +254,7 @@ def _parse_chunk(path: Path) -> tuple[_Chunk, dict[str, Any]]:
         prev_urn=root.get("prev_urn"),
         next_urn=root.get("next_urn"),
         title=document.get("title", ""),
-        base_urn=cts_urn.rsplit(":", 1)[0],
+        base_urn=version_urn_of(cts_urn),
         language=document.get("language", ""),
         elements=parser.elements,
         about_urn=document.get("about"),
@@ -266,6 +273,16 @@ def _load_chunk_unit(metadata_path: Path) -> str:
 _LEADING_INT_RE = re.compile(r"\d+")
 
 
+def _passage(urn_or_citation: str) -> str:
+    """Return a CTS URN's passage, or a bare citation ("49", "2:35") as is.
+
+    _chunk_start_line and _chunk_end_line are given both: chunk URNs, and
+    the bare citation values found on a chunk's elements."""
+    if urn_or_citation.startswith("urn:"):
+        return passage_of(urn_or_citation)
+    return urn_or_citation
+
+
 def _chunk_end_line(cts_urn: str) -> tuple[int, ...]:
     """Return the ending position of a chunk's passage citation as a sortable key.
 
@@ -274,10 +291,10 @@ def _chunk_end_line(cts_urn: str) -> tuple[int, ...]:
     test whether some other citation value falls anywhere within this chunk's
     full range, not just at its start.
     """
-    passage = cts_urn.rsplit(":", 1)[-1]
+    passage = _passage(cts_urn)
     last_segment = passage.split("-", 1)[-1]
     key = []
-    for component in last_segment.split("."):
+    for component in passage_components(last_segment):
         match = _LEADING_INT_RE.match(component)
         key.append(int(match.group()) if match else 0)
     return tuple(key)
@@ -290,17 +307,17 @@ def _chunk_start_line(cts_urn: str) -> tuple[int, ...]:
     a single line number ("49"); some works cite by dotted components
     ("1.1" for book.line in Thucydides) or mix in a letter suffix ("1a").
 
-    The passage is split on "." *before* any digit extraction, so each
-    dot-separated component (e.g. book, then line) contributes its own
+    The passage is split on "." and ":" *before* any digit extraction, so
+    each component (e.g. book, then line; or chapter:verse) contributes its own
     leading integer to the key. Comparing the resulting tuples sorts
     correctly across component rollovers (e.g. "1.93" < "2.1"), unlike
     parsing the whole string as one number would. A component with no
     leading digits (unexpected input) contributes 0 rather than raising.
     """
-    passage = cts_urn.rsplit(":", 1)[-1]
+    passage = _passage(cts_urn)
     first_segment = passage.split("-", 1)[0]
     key = []
-    for component in first_segment.split("."):
+    for component in passage_components(first_segment):
         match = _LEADING_INT_RE.match(component)
         key.append(int(match.group()) if match else 0)
     return tuple(key)
@@ -383,14 +400,16 @@ def _qualify_citation_value(value: str, cts_citation: str) -> str:
     chunk citation's depth, so this is a no-op for them. Range values
     ("94-140") are qualified on each side independently.
     """
-    cts_parts = cts_citation.split(".")
+    # Keep each delimiter with the component before it, so a colon-delimited
+    # citation ("2:35") is qualified with colons ("2:" + "36"), not dots.
+    cts_tokens = PASSAGE_DELIMITERS.split(cts_citation)
+    cts_prefixes = re.findall(r"[^.:]*[.:]", cts_citation)
 
     def qualify(part: str) -> str:
-        part_components = part.split(".")
-        missing = len(cts_parts) - len(part_components)
+        missing = len(cts_tokens) - len(passage_components(part))
         if missing <= 0:
             return part
-        return ".".join([*cts_parts[:missing], *part_components])
+        return "".join(cts_prefixes[:missing]) + part
 
     if "-" in value:
         start, end = value.split("-", 1)
@@ -405,9 +424,7 @@ def _work_urn_of(urn: str) -> str:
     (``group.work``, as named by a commentary's ``<ti:about>``), and either
     form with a trailing ``:citation`` range stripped first.
     """
-    parts = urn.split(":")
-    if len(parts) == 5:  # urn:cts:namespace:workpart:citation
-        parts = parts[:4]
+    parts = version_urn_of(urn).split(":")
     components = parts[-1].split(".")
     if len(components) >= 3:
         components = components[:2]
@@ -449,8 +466,8 @@ def _corresp_citation(value: str, about_work_urn: str) -> str | None:
     """
     if not value.startswith("urn:cts:"):
         return None
-    work_urn, sep, citation = value.rpartition(":")
-    if not sep or not citation:
+    work_urn, citation = split_passage(value)
+    if not citation:
         return None
     if not (
         work_urn.startswith(about_work_urn) or about_work_urn.startswith(work_urn)
@@ -500,7 +517,7 @@ def _chunk_citation_range(chunk_obj: "_Chunk") -> str:
     the chunk covers only one line), so callers like links_for_passage see
     the whole rendered passage.
     """
-    cts_citation = chunk_obj.cts_urn.rsplit(":", 1)[-1]
+    cts_citation = passage_of(chunk_obj.cts_urn)
     values = list(_iter_citation_values(chunk_obj.elements))
     if not values:
         return cts_citation
