@@ -7,8 +7,8 @@ from kodon_py.tei_parser import TEIParser
 from lxml import etree
 from perseus_cts.commentary import CommentaryLookup
 from perseus_cts.models.cts_catalog import CTSCatalog
+from perseus_cts.urn import passage_of
 
-from mvp.cts_urn import passage_of
 from mvp.site import config
 from mvp.site.chunks import _load_index_chunks
 from mvp.site.siblings import _reading_view_url

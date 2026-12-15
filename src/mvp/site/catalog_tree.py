@@ -10,8 +10,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from perseus_cts.models import Corpus, CTSCatalog
+from perseus_cts.urn import passage_of
 
-from mvp.cts_urn import passage_of
 from mvp.site import config
 from mvp.site.chunks import _format_editors
 

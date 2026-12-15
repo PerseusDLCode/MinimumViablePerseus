@@ -5,7 +5,7 @@
 # ("urn:cts:greekLit:tlg0012.tlg001.perseus-grc2:2:35"). Taking the text
 # after the last colon dropped the book ("35"), so the TOC and the scheme
 # toggle linked to chunks that don't exist, and every card after the first
-# was a 404.
+# was a 404. (Splitting URNs itself is perseus_cts.urn, tested there.)
 
 from __future__ import annotations
 
@@ -13,7 +13,6 @@ import json
 
 import pytest
 
-from mvp.cts_urn import passage_components, passage_of, split_passage, version_urn_of
 from mvp.site import config
 from mvp.site.app import create_app
 from mvp.site.chunks import (
@@ -27,29 +26,6 @@ from mvp.site.chunks import (
 from mvp.site.toc import _annotate_toc, _scheme_toggle_links
 
 ILIAD = "urn:cts:greekLit:tlg0012.tlg001.perseus-grc2"
-
-
-class TestSplitPassage:
-    def test_dotted_passage(self):
-        assert split_passage(f"{ILIAD}:2.35") == (ILIAD, "2.35")
-
-    def test_colon_passage_keeps_every_component(self):
-        assert split_passage(f"{ILIAD}:2:35") == (ILIAD, "2:35")
-        assert passage_of(f"{ILIAD}:2:35") == "2:35"
-        assert version_urn_of(f"{ILIAD}:2:35") == ILIAD
-
-    def test_mixed_delimiters(self):
-        assert passage_of(f"{ILIAD}:2:35.4") == "2:35.4"
-
-    def test_no_passage(self):
-        assert split_passage(ILIAD) == (ILIAD, "")
-        assert passage_of(ILIAD) == ""
-        assert version_urn_of(ILIAD) == ILIAD
-
-    def test_passage_components(self):
-        assert passage_components("2:35") == ["2", "35"]
-        assert passage_components("2:35.4") == ["2", "35", "4"]
-        assert passage_components("94") == ["94"]
 
 
 class TestColonCitationKeys:

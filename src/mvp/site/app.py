@@ -12,9 +12,9 @@ from flask import (
 )
 from perseus_cts.commentary import links_for_passage
 from perseus_cts.models import CTSCatalog
+from perseus_cts.urn import passage_of
 from werkzeug.routing import BaseConverter
 
-from mvp.cts_urn import passage_of
 from mvp.site import chunks, config
 from mvp.site.abbreviations import (
     _build_abbreviation_page_entries,
@@ -106,7 +106,7 @@ def create_app(
     experimental = _experimental_version_ids(config.CORPORA_DIR, catalog)
     app.experimental = experimental  # ty: ignore[unresolved-attribute]
 
-    # A CTS URN's passage, colons included (see mvp.cts_urn).
+    # A CTS URN's passage, colons included (see perseus_cts.urn).
     app.add_template_filter(passage_of, "passage")
 
     @app.template_global()

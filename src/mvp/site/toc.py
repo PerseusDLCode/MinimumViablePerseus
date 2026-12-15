@@ -3,7 +3,8 @@
 import json
 from pathlib import Path
 
-from mvp.cts_urn import passage_of
+from perseus_cts.urn import passage_of
+
 from mvp.site.chunks import _find_chunk_for_line, _load_chunk_unit, _load_index_chunks
 from mvp.site.siblings import _reading_view_url
 
