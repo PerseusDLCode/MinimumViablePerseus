@@ -24,8 +24,7 @@ from pathlib import Path
 import markdown
 import yaml
 from perseus_cts.commentary import ranges_overlap
-
-from mvp.cts_urn import split_passage
+from perseus_cts.urn import split_passage
 
 _FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---\n?", re.DOTALL)
 _ENTRY_SPLIT_RE = re.compile(r"\n-{3,}\n")

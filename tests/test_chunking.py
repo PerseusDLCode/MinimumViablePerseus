@@ -12,7 +12,8 @@
 
 from __future__ import annotations
 
-from mvp.cts_urn import passage_of, version_urn_of
+from perseus_cts.urn import passage_of, version_urn_of
+
 from mvp.site.chunks import (
     _Chunk,
     _chunk_citation_range,

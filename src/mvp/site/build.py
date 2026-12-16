@@ -9,7 +9,8 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from mvp.cts_urn import passage_of
+from perseus_cts.urn import passage_of
+
 from mvp.site import config
 from mvp.site.app import create_app
 from mvp.site.manifest import _build_corpus_manifest, _merge_manifests

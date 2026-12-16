@@ -47,8 +47,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "python"))
 
 from kodon_py.tei_parser import TEIParser, TEIParserError
 from lxml import etree
+from perseus_cts.urn import version_urn_of
 
-from mvp.cts_urn import version_urn_of
 from mvp.site import config
 from mvp.site_map import token_sidecar_name
 

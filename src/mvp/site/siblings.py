@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 
 from perseus_cts.models import CTSCatalog, CTSVersion
+from perseus_cts.urn import passage_of
 
-from mvp.cts_urn import passage_of
 from mvp.site import config
 from mvp.site.chunks import (
     _chunk_start_line,

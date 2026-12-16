@@ -20,14 +20,14 @@ import zstandard
 from citation_resolution.tei_cts_linker import Gazetteer, TEILinker
 from kodon_py.tei_parser import TEIParser, TEIParserError
 from lxml import etree
-
-from mvp.cts_urn import (
+from perseus_cts.urn import (
     PASSAGE_DELIMITERS,
     passage_components,
     passage_of,
     split_passage,
     version_urn_of,
 )
+
 from mvp.site import config
 from mvp.site_map import token_sidecar_name
 
